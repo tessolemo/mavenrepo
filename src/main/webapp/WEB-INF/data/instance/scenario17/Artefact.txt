@@ -1,0 +1,4 @@
+Call buildSchoolAS
+Call defineSpecifications
+Receive defineSpecifications
+Call writeCallForTenders

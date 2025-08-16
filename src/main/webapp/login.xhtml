@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+Click nbfs://nbhost/SystemFileSystem/Templates/JSP_Servlet/XHtml.xhtml to edit this template
+-->
+<!DOCTYPE html>
+
+
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="http://xmlns.jcp.org/jsf/html"
+      xmlns:f="http://xmlns.jcp.org/jsf/core"
+      xmlns:p="http://primefaces.org/ui">
+    
+    <h:head>
+        <title>Connexion</title>
+        <style type="text/css">
+            .login-panel {
+                width: 400px;
+                margin: 100px auto;
+            }
+            .ui-panelgrid .ui-panelgrid-cell {
+                border: none;
+            }
+        </style>
+    </h:head>
+    <h:body>
+        <p:panel styleClass="login-panel" header="Veuillez vous connecter">
+            <h:form id="loginForm">
+                <p:growl id="growl" showDetail="true" sticky="true" />
+                
+                <p:panelGrid columns="2" styleClass="ui-fluid">
+                    <p:outputLabel for="username" value="Nom d'utilisateur:" />
+                    <p:inputText id="username" value="#{loginBean.username}" required="true"
+                                requiredMessage="Veuillez saisir votre nom d'utilisateur" />
+                    
+                    <p:outputLabel for="password" value="Mot de passe:" />
+                    <p:password id="password" value="#{loginBean.password}" required="true"
+                               requiredMessage="Veuillez saisir votre mot de passe" feedback="false" />
+                </p:panelGrid>
+                
+                <p:separator />
+                
+                <p:commandButton value="Connexion" action="#{loginBean.login}" update="growl" 
+                                 icon="pi pi-sign-in" style="margin-top: 10px;" />
+            </h:form>
+        </p:panel>
+    </h:body>
+</html>

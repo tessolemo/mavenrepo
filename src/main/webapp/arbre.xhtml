@@ -1,0 +1,534 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="jakarta.faces.html"
+      xmlns:f="jakarta.faces.core"
+      xmlns:p="http://primefaces.org/ui"
+      xmlns:ui="http://xmlns.jcp.org/jsf/facelets"> 
+
+
+<h:head>
+    <title>Diagramme de Dépendances des Services</title>
+    <style type="text/css">
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { max-width: 1200px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #333; }
+        p { text-align: center; color: #666; }
+
+        .service-controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #333;
+        }
+
+        .ui-diagram {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #fff;
+            min-height: 600px;
+            padding: 20px;
+            overflow: auto;
+        }
+
+        .ui-diagram-element {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+            min-width: 120px;
+            border: 2px solid #0056b3;
+            cursor: pointer;
+        }
+
+        .ui-diagram-element.service-not-found {
+            background-color: #dc3545;
+            border-color: #c82333;
+        }
+        .ui-diagram-element.service-cycle {
+            background-color: #ffc107;
+            color: #343a40;
+            border-color: #e0a800;
+        }
+        .ui-diagram-element.service-max-depth {
+            background-color: #6c757d;
+            border-color: #5a6268;
+        }
+        .ui-diagram-element.service-reference {
+            background-color: #17a2b8;
+            border-color: #138496;
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+
+        .legend {
+            margin-top: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+            border: 1px solid #ccc;
+        }
+        .legend-found { background-color: #007bff; border-color: #0056b3; }
+        .legend-not-found { background-color: #dc3545; border-color: #c82333; }
+        .legend-cycle { background-color: #ffc107; border-color: #e0a800; }
+        .legend-max-depth { background-color: #6c757d; border-color: #5a6268; }
+        .legend-reference { background-color: #17a2b8; border-color: #138496; }
+
+        .ui-panel .ui-panel-titlebar {
+            padding: 0.5em 1em;
+            background-color: #f0f0f0;
+            border-bottom: 1px solid #ddd;
+            font-size: 1.05em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .ui-panel .ui-panel-content {
+            padding: 0;
+            border: none;
+            background: none;
+        }
+
+        .scrollable-service-list {
+            max-height: 150px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background-color: #ffffff;
+            padding: 0px 5px;
+            margin: 5px 0 10px 0;
+        }
+
+        .service-list-container.ui-datalist ul {
+            list-style-type: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .service-list-container.ui-datalist ul li {
+            list-style-type: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            line-height: normal;
+        }
+
+        .service-list-item {
+            padding: 0px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: monospace;
+            font-size: 0.85em;
+            line-height: 1;
+            color: #444;
+            cursor: pointer;
+        }
+
+        .service-list-item:hover {
+            background-color: #e0e0e0;
+        }
+
+        .service-list-item.selected {
+            background-color: #ffe082;
+            border: 1px solid #ffd54f;
+            padding: 0px;
+        }
+        /* style.css */
+        .service-red {
+            background-color: #ffcccc !important; /* Un fond rouge clair */
+            border: 1px solid #ff0000 !important; /* Une bordure rouge vif */
+            color: #a00000 !important; /* Texte rouge foncé pour la lisibilité */
+            font-weight: bold;
+        }
+    </style>
+</h:head>
+
+<h:body>
+    <div class="container">
+        <h:form id="mainForm"  enctype="multipart/form-data" prependId="true">
+            <h:inputHidden id="selectedServiceNameHidden" value="#{diagramManagerBean.rightClickedServiceName}" />
+            <h:inputHidden id="selectedServiceLineName" value="#{diagramManagerBean.selectedServiceLineName}" />
+
+           
+            <p:remoteCommand name="handleServiceListItemRightClickCommand"
+                             actionListener="#{diagramManagerBean.handleServiceLineRightClick}"
+                             process="selectedServiceLineName" 
+                             update="messages"
+                             oncomplete="console.log('Remote command executed (Service List Item) - Service: ' + $('#mainForm\\:selectedServiceLineName').val());" />
+
+            <p:remoteCommand name="selectServiceLineCommand"
+                             actionListener="#{diagramManagerBean.prepareFormForServiceLine}"
+                             process="selectedServiceLineName"
+                             update="fillFormPanel messages"
+                             oncomplete="PF('fillFormDialog').show();" />
+
+            <div style="text-align: center; margin-bottom: 30px;">
+                <h2>Diagramme de Dépendances des Services</h2>
+                <p>Sélectionnez un scénario et un service pour visualiser ses dépendances sous forme de diagramme.</p>
+            </div>
+            
+            <div>
+                <p:panel header="Service disponibles ">
+                    <div class="scrollable-service-list">
+                        <p:dataList id="serviceListDataList" value="#{diagramManagerBean.formattedServiceListAsString}" var="serviceLine" emptyMessage="Aucun service disponible." styleClass="service-list-container">
+                            <li>
+                                <div class="service-list-item">
+                                    <h:outputText value="#{serviceLine}" />
+                                </div>
+                            </li>
+                        </p:dataList>
+                    </div> 
+
+                    <p:contextMenu id="serviceListItemContextMenuId"
+                                   widgetVar="serviceListItemContextMenu"
+                                   for="serviceListDataList"
+                                   targetFilter=".service-list-item">
+                        <p:menuitem value="Select"
+                                    icon="ui-icon-check"
+                                    actionListener="#{diagramManagerBean.prepareFormForServiceLine}"
+                                    oncomplete="PF('fillFormDialog').show();"
+                                    update="fillFormPanel messages">
+                            <f:setPropertyActionListener target="#{diagramManagerBean.selectedServiceLineName}" value="#{serviceLine}" />
+                        </p:menuitem>
+                        <p:menuitem value="Show Info"
+                                    icon="ui-icon-info"
+                                    actionListener="#{diagramManagerBean.handleServiceLineRightClick}"
+                                    update="messages">
+                            <f:setPropertyActionListener target="#{diagramManagerBean.selectedServiceLineName}" value="#{serviceLine}" />
+                        </p:menuitem>
+                    </p:contextMenu>
+                </p:panel>
+            </div>
+
+            <div class="service-controls">
+                <div class="control-group">
+                    <label for="scenarioSelect">Scénario:</label>
+                    <p:selectOneMenu id="scenarioSelect"
+                                     value="#{diagramManagerBean.selectedScenario}"
+                                     style="min-width: 180px;">
+                        <f:selectItem itemLabel="-- Sélectionner un scénario --" itemValue="" />
+                        <f:selectItems value="#{diagramManagerBean.scenarioNames}"
+                                       var="scenario"
+                                       itemLabel="#{scenario}"
+                                       itemValue="#{scenario}" />
+                        <p:ajax listener="#{diagramManagerBean.onScenarioChange}"
+                                update="serviceSelect diagramPanel infoPanelPanel messages serviceListDataList" 
+                                oncomplete="initializeDiagramElementEvents(); initializeServiceListItemEvents();" />
+                    </p:selectOneMenu>
+                </div>
+
+                <div class="control-group">
+                    <label for="serviceSelect">Service initial:</label>
+                    <p:selectOneMenu id="serviceSelect"
+                                     value="#{diagramManagerBean.selectedService}"
+                                     style="min-width: 180px;"
+                                     disabled="#{empty diagramManagerBean.serviceNamesInScenario}">
+                        <f:selectItem itemLabel="-- Sélectionner un service --" itemValue="" />
+                        <f:selectItems value="#{diagramManagerBean.serviceNamesInScenario}"
+                                       var="service"
+                                       itemLabel="#{service}"
+                                       itemValue="#{service}" />
+                        <p:ajax listener="#{diagramManagerBean.loadDiagram}"
+                                update="diagramPanel infoPanelPanel messages"
+                                oncomplete="initializeDiagramElementEvents(); initializeServiceListItemEvents();" />
+                    </p:selectOneMenu>
+                </div>
+            </div>
+
+            <p:panel id="diagramPanel" header="Diagramme de Dépendances" styleClass="ui-diagram" style="position: relative;">
+                <p:diagram id="serviceDiagram" value="#{diagramManagerBean.model}"
+                           widgetVar="serviceDiagramWidget" style="width:100%; height:600px; border:none;">
+                </p:diagram>
+<p:contextMenu for="serviceDiagram" widgetVar="diagramContextMenu" targetFilter=".ui-diagram-element">
+    <p:menuitem value="Voir détails"
+                icon="pi pi-search"
+                actionListener="#{diagramManagerBean.reloadAndShowDetails}"
+                update="serviceDetailsPanel diagramPanel messages"
+                oncomplete="PF('serviceDetailsDialog').show();" />
+</p:contextMenu>                
+            </p:panel>
+
+            <!-- CORRIGÉ: Dialog mis à jour avec vérification de nullité améliorée -->
+            <p:dialog header="Détails du Service (Diagramme)" widgetVar="serviceDetailsDialog" modal="true" resizable="true" closable="true" width="600">
+                <p:panelGrid id="serviceDetailsPanel" columns="2" layout="grid" styleClass="ui-panelgrid-blank form-group">
+                    
+                    <p:outputLabel value="Service :" style="font-weight: bold;"/>
+                    <h:outputText value="#{diagramManagerBean.selectedServiceDetails != null ? diagramManagerBean.selectedServiceDetails.name : 'Aucun service sélectionné'}" />
+                    
+                    <p:outputLabel value="Type :" style="font-weight: bold;"/>
+                    <h:outputText value="#{diagramManagerBean.selectedServiceDetails != null ? diagramManagerBean.selectedServiceDetails.type : 'N/A'}" />
+
+                    <p:outputLabel value="Contexte :" style="font-weight: bold;"/>
+                    <h:outputText value="#{diagramManagerBean.contexteName}" escape="false" />
+
+                    <p:outputLabel value="Provide :" style="font-weight: bold;"/>
+                    <h:outputText value="#{diagramManagerBean.provideName}" escape="false" />
+
+                </p:panelGrid>
+                
+                <f:facet name="footer">
+                    <div style="text-align: center;">
+                        <p:commandButton value="Recharger ce service" 
+                                         actionListener="#{diagramManagerBean.reloadThisService}"
+                                         process="@this"
+                                         update="serviceDetailsPanel diagramPanel messages"
+                                         style="margin-right: 10px;" />
+                        <p:commandButton value="Fermer" onclick="PF('serviceDetailsDialog').hide();" />
+                    </div>
+                </f:facet>
+            </p:dialog>
+
+            <p:dialog header="Remplir le formulaire pour le service" widgetVar="fillFormDialog" modal="true" resizable="true" closable="true" width="600">
+                <p:panelGrid id="fillFormPanel" columns="2" layout="grid">
+                    <h:panelGroup rendered="#{diagramManagerBean.selectedServiceLineDetails.type eq 'composite'}">
+       
+                        <ui:repeat value="#{diagramManagerBean.selectedServiceLineDetails.contexte.items}" var="contexteItem">
+                            <p:outputLabel value="#{contexteItem.name} *" />
+
+                            <p:panelGrid columns="1" styleClass="ui-noborder">
+
+                                <h:panelGroup rendered="#{contexteItem.type eq 'fichier'}">
+                                    <p:fileUpload mode="simple" 
+                                                  listener="#{diagramManagerBean.handleFileUpload}">
+                                        <f:attribute name="fileContextItem" value="#{contexteItem}" />
+                                    </p:fileUpload>
+                                </h:panelGroup>
+
+                                <h:panelGroup rendered="#{contexteItem.type ne 'fichier'}">
+                                    <p:inputText value="#{contexteItem.value}" 
+                                                 required="true" 
+                                                 style="width: 100%;" />
+                                </h:panelGroup>
+
+                            </p:panelGrid>
+                        </ui:repeat>
+                    </h:panelGroup> 
+                    <h:panelGroup rendered="#{diagramManagerBean.selectedServiceLineDetails.type ne 'composite'}">
+                        <p> bonjour!!!</p>
+                    </h:panelGroup> 
+                </p:panelGrid>
+
+                <f:facet name="footer">
+                    <p:commandButton value="Soumettre"  />
+                </f:facet>
+            </p:dialog>
+            
+            <p:outputPanel id="infoPanelPanel" styleClass="info-panel">
+                <p:outputPanel rendered="#{empty diagramManagerBean.selectedScenario}">
+                    <p>Veuillez sélectionner un scénario pour commencer.</p>
+                </p:outputPanel>
+
+                <p:outputPanel rendered="#{not empty diagramManagerBean.selectedScenario and empty diagramManagerBean.selectedService}">
+                    <p><strong>Scénario sélectionné:</strong> #{diagramManagerBean.selectedScenario}</p>
+                    <p><strong>Services disponibles:</strong> #{diagramManagerBean.serviceNamesInScenario.size()}</p>
+                </p:outputPanel>
+            </p:outputPanel>
+
+            <p:messages id="messages" showDetail="true" closable="true" />
+
+            <script type="text/javascript">
+                //<![CDATA[
+                
+                var currentSelectedServiceName = null;
+                var currentSelectedServiceListItemName = null;
+
+               function cleanServiceName(serviceName) {
+                if (!serviceName) return '';
+                console.log("Service name avant nettoyage: '" + serviceName + "'");
+
+                var cleaned = serviceName
+                    .replace(/\s*\(Max Profondeur\)\s*$/i, '')
+                    .replace(/\s*\(Cycle\)\s*$/i, '')
+                    .replace(/\s*\(Non Trouvé\)\s*$/i, '')
+                    .replace(/\s*\(Erreur Lecture Stream\)\s*$/i, '')
+                    .replace(/\s*\(Erreur XML\)\s*$/i, '')
+                    .replace(/\s*\(Reference\)\s*$/i, '')
+                    .trim();
+
+                console.log("Service name après nettoyage: '" + cleaned + "'");
+                return cleaned;
+            }
+
+            function initializeDiagramElementEvents() {
+                setTimeout(function() {
+                    // Supprimer les anciens événements
+                    $(document).off('contextmenu.diagram', '.ui-diagram-element');
+
+                    $(document).on('contextmenu.diagram', '.ui-diagram-element', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        var rawServiceName = $(this).text().trim();
+                        currentSelectedServiceName = cleanServiceName(rawServiceName);
+
+                        if (!currentSelectedServiceName) {
+                            console.error("ERREUR: Nom de service vide après nettoyage");
+                            return false;
+                        }
+
+                        // Mettre à jour le champ caché avec le nom du service cliqué
+                        var hiddenField = $('#mainForm\\:selectedServiceNameHidden');
+                        hiddenField.val(currentSelectedServiceName);
+
+                        // Afficher le menu contextuel
+                        PF('diagramContextMenu').show(e);
+
+                        return false;
+                    });
+                }, 1000);
+            }
+            
+            
+                function initializeServiceListItemEvents() {
+                    console.log("=== initializeServiceListItemEvents() ===");
+
+                    setTimeout(function() {
+                        $(document).off('contextmenu.servicelist', '.service-list-item');
+
+                        var listItems = $('.service-list-item');
+                        console.log("Service List Items found: " + listItems.length);
+
+                        $(document).on('contextmenu.servicelist', '.service-list-item', function(e) {
+                            console.log("=== CLIC DROIT DÉTECTÉ (Service List Item) ===");
+                            e.preventDefault();
+                            e.stopPropagation();
+
+                            var rawServiceListItemText = $(this).text().trim();
+                            console.log("Service List Item selected: '" + rawServiceListItemText + "'");
+
+                            // Mettre à jour le champ caché avec la valeur cliquée
+                            $('#mainForm\\:selectedServiceLineName').val(rawServiceListItemText);
+
+                            // Afficher le menu contextuel. L'action sera lancée lorsque l'utilisateur cliquera sur un menuitem.
+                            PF('serviceListItemContextMenu').show(e);
+
+                            return false;
+                        });
+                        console.log("Service List Item events initialized.");
+                    }, 500); 
+                }
+
+                function onDocumentReady() {
+                    console.log("Document prêt, initialisation...");
+                    initializeDiagramElementEvents();
+                    initializeServiceListItemEvents(); 
+                }
+
+                $(document).ready(function() {
+                    console.log("jQuery document ready");
+                    onDocumentReady();
+                });
+
+                window.initializeDiagramElementEvents = initializeDiagramElementEvents;
+                window.initializeServiceListItemEvents = initializeServiceListItemEvents;
+
+                // Observateurs pour les changements DOM
+                var observerDiagram = new MutationObserver(function(mutations) {
+                    var shouldReinit = false;
+                    mutations.forEach(function(mutation) {
+                        if (mutation.type === 'childList') {
+                            for (var i = 0; i < mutation.addedNodes.length; i++) {
+                                var node = mutation.addedNodes[i];
+                                if (node.nodeType === 1) { 
+                                    if ($(node).hasClass('ui-diagram-element') || 
+                                        $(node).find('.ui-diagram-element').length > 0) {
+                                        shouldReinit = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    
+                    if (shouldReinit) {
+                        console.log("Changement DOM diagramme détecté, réinitialisation...");
+                        setTimeout(initializeDiagramElementEvents, 500);
+                    }
+                });
+
+                setTimeout(function() {
+                    var diagramContainer = document.getElementById('mainForm:serviceDiagram');
+                    if (diagramContainer) {
+                        observerDiagram.observe(diagramContainer, {
+                            childList: true,
+                            subtree: true
+                        });
+                        console.log("Observer MutationObserver (Diagram) activé");
+                    }
+                }, 2000);
+
+                var observerServiceList = new MutationObserver(function(mutations) {
+                    var shouldReinit = false;
+                    mutations.forEach(function(mutation) {
+                        if (mutation.type === 'childList') {
+                            for (var i = 0; i < mutation.addedNodes.length; i++) {
+                                var node = mutation.addedNodes[i];
+                                if (node.nodeType === 1) { 
+                                    if ($(node).hasClass('service-list-item') || 
+                                        $(node).find('.service-list-item').length > 0 ||
+                                        $(node).hasClass('service-list-container') || 
+                                        $(node).find('.service-list-container').length > 0) {
+                                        shouldReinit = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    
+                    if (shouldReinit) {
+                        console.log("Changement DOM liste services détecté, réinitialisation...");
+                        setTimeout(initializeServiceListItemEvents, 500);
+                    }
+                });
+
+                setTimeout(function() {
+                    var serviceListContainer = document.getElementById('mainForm:serviceListDataList'); 
+                    if (serviceListContainer) {
+                        observerServiceList.observe(serviceListContainer, {
+                            childList: true,
+                            subtree: true
+                        });
+                        console.log("Observer MutationObserver (Service List) activé");
+                    }
+                }, 2000);
+
+                //]]>
+            </script>
+        </h:form>
+    </div>
+</h:body>
+</html>
